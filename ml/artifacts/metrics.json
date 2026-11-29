@@ -1,0 +1,31 @@
+{
+  "dataset": "backend/datasets/processed/perishable_inventory_clean.csv",
+  "dataset_rows": 1800,
+  "train_test_split": "80/20",
+  "random_state": 42,
+  "models": {
+    "stockout_classifier": {
+      "name": "Random Forest",
+      "metrics": {
+        "accuracy": 0.9306,
+        "precision": 0.5333,
+        "recall": 0.5926,
+        "f1": 0.5614,
+        "roc_auc": 0.9325,
+        "average_precision": 0.5103,
+        "test_rows": 360,
+        "positive_test_rows": 27
+      }
+    },
+    "demand_forecast": {
+      "name": "Random Forest Regressor",
+      "metrics": {
+        "mae": 3.991,
+        "rmse": 5.209,
+        "r2": 0.7197,
+        "test_rows": 360
+      }
+    }
+  },
+  "limitations": "Metrics are from a random holdout split of the supplied cleaned dataset. They are not live production monitoring metrics."
+}

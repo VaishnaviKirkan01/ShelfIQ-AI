@@ -263,3 +263,83 @@ def delete_inventory(batch_id: int):
         raise
     finally:
         db.close()
+
+
+@router.get("/analytics/freshness")
+def get_freshness_analytics():
+    """Return live freshness indicators calculated from current inventory batches."""
+    db = SessionLocal()
+    try:
+        today = date.today()
+        records = (
+            db.query(InventoryBatch, Product)
+            .join(Product, InventoryBatch.product_id == Product.product_id)
+            .filter(InventoryBatch.quantity_remaining > 0)
+            .all()
+        )
+        buckets = {"Expired": 0, "0–3 days": 0, "4–7 days": 0, "8–14 days": 0, "15+ days": 0}
+        total_units = 0
+        fresh_units = 0
+        for batch, _product in records:
+            qty = max(int(batch.quantity_remaining or 0), 0)
+            total_units += qty
+            expiry = batch.expiry_date
+            days_left = (expiry - today).days if expiry else None
+            if days_left is None:
+                continue
+            if days_left < 0:
+                buckets["Expired"] += qty
+            elif days_left <= 3:
+                buckets["0–3 days"] += qty
+            elif days_left <= 7:
+                buckets["4–7 days"] += qty
+                fresh_units += qty
+            elif days_left <= 14:
+                buckets["8–14 days"] += qty
+                fresh_units += qty
+            else:
+                buckets["15+ days"] += qty
+                fresh_units += qty
+        score = round((fresh_units / total_units) * 100, 1) if total_units else None
+        return {
+            "freshness_score": score,
+            "total_units": total_units,
+            "fresh_units": fresh_units,
+            "buckets": [{"label": label, "quantity": quantity} for label, quantity in buckets.items()],
+            "basis": "Current inventory quantities grouped by days until expiry; not historical sales data.",
+        }
+    finally:
+        db.close()
+
+
+@router.get("/risk")
+def get_inventory_risk(days: int = Query(default=30, ge=0, le=365)):
+    """Return overdue and soon-to-expire stock, ordered by urgency."""
+    db = SessionLocal()
+    try:
+        today = date.today()
+        last_day = today + timedelta(days=days)
+        records = (
+            db.query(InventoryBatch, Product)
+            .join(Product, InventoryBatch.product_id == Product.product_id)
+            .filter(
+                InventoryBatch.expiry_date <= last_day,
+                InventoryBatch.quantity_remaining > 0,
+            )
+            .order_by(InventoryBatch.expiry_date)
+            .all()
+        )
+        items = []
+        for batch, product in records:
+            item = serialize_batch(batch, product)
+            remaining = (batch.expiry_date - today).days if batch.expiry_date else None
+            item["days_to_expiry"] = remaining
+            item["risk_level"] = (
+                "Overdue" if remaining is not None and remaining < 0 else
+                "Critical" if remaining is not None and remaining <= 3 else
+                "Warning" if remaining is not None and remaining <= 7 else "Low"
+            )
+            items.append(item)
+        return {"days": days, "total": len(items), "items": items}
+    finally:
+        db.close()

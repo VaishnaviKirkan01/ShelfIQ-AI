@@ -5,13 +5,17 @@ import {
   PackagePlus, RefreshCw, LineChart, Plus,
 } from "lucide-react";
 import { Logo } from "./Logo";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import Products from "./pages/Products";
+import WorkspacePage from "./pages/WorkspacePage";
 import type { ShelfPage } from "./App";
 import fruits from "./assets/fruits.jpg";
 import vegetables from "./assets/vegetables.jpg";
 import dairy from "./assets/dairy.jpg";
 import bakery from "./assets/bakery.jpg";
 import tomatoes from "./assets/tomatoes.jpg";
+import bowl from "./assets/bowl.jpg";
+import beverage from "./assets/beverage.svg";
 import heroImg from "./assets/hero-crate.jpg";
 
 const nav = [
@@ -20,6 +24,7 @@ const nav = [
   { icon: FileText, label: "Waste Reports" }, { icon: Activity, label: "Model Metrics" },
 ];
 
+const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const card = "rounded-2xl bg-card p-5 shadow-sm border border-border";
 
 export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void; page: ShelfPage; onNavigate: (page: ShelfPage) => void }) {
@@ -29,11 +34,12 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
   const [dashboardExpiry, setDashboardExpiry] = useState<any[]>([]);
   const [dashboardInventory, setDashboardInventory] = useState<any[]>([]);
   const [dashboardApiError, setDashboardApiError] = useState("");
+  const [freshness, setFreshness] = useState<any>(null);
   useEffect(() => {
     let live = true;
     const getArray = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const d = await r.json(); return Array.isArray(d) ? d : (Array.isArray(d.products) ? d.products : Array.isArray(d.inventory) ? d.inventory : Array.isArray(d.items) ? d.items : []); };
-    Promise.all([getArray("http://127.0.0.1:8000/api/products/"), getArray("http://127.0.0.1:8000/api/inventory/"), getArray("http://127.0.0.1:8000/api/inventory/expiring")])
-      .then(([products, inventory, expiry]) => { if (live) { setDashboardProducts(products); setDashboardInventory(inventory); setDashboardExpiry(expiry); setDashboardApiError(""); } })
+    Promise.all([getArray(`${API_BASE}/api/products/`), getArray(`${API_BASE}/api/inventory/`), getArray(`${API_BASE}/api/inventory/expiring`), fetch(`${API_BASE}/api/inventory/analytics/freshness`).then(r => { if (!r.ok) throw new Error(`Freshness API ${r.status}`); return r.json(); })])
+      .then(([products, inventory, expiry, freshnessData]) => { if (live) { setDashboardProducts(products); setDashboardInventory(inventory); setDashboardExpiry(expiry); setFreshness(freshnessData); setDashboardApiError(""); } })
       .catch(e => { if (live) setDashboardApiError(e instanceof Error ? e.message : "API unavailable"); });
     return () => { live = false; };
   }, []);
@@ -43,7 +49,7 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
     { icon: ClipboardList, label: "Inventory Records", value: String(dashboardInventory.length), delta: "From inventory API", up: true, tint: "bg-leaf-soft text-leaf" },
     { icon: BarChart3, label: "Product Value", value: dashboardProducts.length ? `₹${dashboardProducts.reduce((sum,p)=>sum+Number(p.selling_price||0),0).toLocaleString("en-IN")}` : "—", delta: "Sum of listed selling prices", up: true, tint: "bg-lilac text-primary" },
   ];
-  const dashboardCats = Array.from(new Set(dashboardProducts.map(p => String(p.category || "Uncategorized")))).map(name => ({name, n: dashboardProducts.filter(p => String(p.category || "Uncategorized") === name).length, img: name.toLowerCase().includes("fruit") ? fruits : name.toLowerCase().includes("veget") ? vegetables : name.toLowerCase().includes("dairy") ? dairy : bakery}));
+  const dashboardCats = Array.from(new Set(dashboardProducts.map(p => String(p.category || "Uncategorized")))).map(name => ({name, n: dashboardProducts.filter(p => String(p.category || "Uncategorized") === name).length, img: (() => { const key = name.toLowerCase(); if (key.includes("dairy") || key.includes("milk")) return dairy; if (key.includes("bakery") || key.includes("bread")) return bakery; if (key.includes("beverage") || key.includes("drink") || key.includes("juice")) return beverage; if (key.includes("veget")) return vegetables; if (key.includes("produce") || key.includes("fruit")) return fruits; return bowl; })()}));
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col bg-sidebar p-4 text-sidebar-foreground md:flex">
@@ -63,7 +69,7 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
         {activePage !== "Dashboard" ? (
           <section className={`${card} min-h-[60vh]`}>
             <div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">ShelfIQ Workspace</p><h1 className="mt-1 text-2xl font-extrabold">{activePage}</h1></div><button onClick={() => goTo("Dashboard")} className="rounded-lg border border-border px-3 py-2 text-sm">← Dashboard</button></div>
-            {activePage === "Products" ? <Products /> : <ConnectedDataPage page={activePage} />}
+            {activePage === "Products" ? <Products /> : <WorkspacePage page={activePage as Exclude<ShelfPage, "Dashboard" | "Products">} />}
           </section>
         ) : <>
         <div className="flex items-center justify-between gap-4">
@@ -85,7 +91,7 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
             <h1 className="text-2xl font-extrabold">Welcome back, Vaishnavi!</h1>
             <p className="text-sm text-muted-foreground">Let's keep your food fresh and reduce waste.</p>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm"><Calendar className="h-4 w-4" />Thu, Oct 30, 2025</div>
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm"><Calendar className="h-4 w-4" />{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</div>
         </div>
 
         {dashboardApiError && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Dashboard data could not be fetched from FastAPI ({dashboardApiError}). Showing zero/empty API values, not sample database data.</div>}
@@ -116,14 +122,17 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
                 <div className="relative h-36 w-36">
                   <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
                     <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" className="stroke-lilac" />
-                    <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" strokeLinecap="round" className="stroke-leaf" strokeDasharray="0 264" />
+                    <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" strokeLinecap="round" className="stroke-leaf" strokeDasharray={`${(Number(freshness?.freshness_score || 0) / 100) * 264} 264`} />
                   </svg>
-                  <span className="absolute inset-0 grid place-items-center text-xl font-extrabold">N/A</span>
+                  <span className="absolute inset-0 grid place-items-center text-xl font-extrabold">{freshness?.freshness_score == null ? "N/A" : `${freshness.freshness_score}%`}</span>
                 </div>
-                <p className="mt-2 text-sm">Freshness score unavailable</p>
+                <p className="mt-2 text-sm">{freshness ? `${freshness.fresh_units} of ${freshness.total_units} units have more than 3 days to expiry` : "Freshness data unavailable"}</p>
               </div>
-              <div className="w-full flex-1 grid place-items-center rounded-xl bg-muted/40 p-6 text-center"><p className="text-sm text-muted-foreground">Sales and waste trend will appear here when the backend provides historical time-series data. No demo chart is presented as real data.</p></div>
+              <div className="h-56 w-full flex-1 rounded-xl bg-muted/40 p-3">
+                {freshness?.buckets?.length ? <><p className="mb-2 text-center text-xs text-muted-foreground">Current stock by time until expiry (units)</p><ResponsiveContainer width="100%" height="90%"><BarChart data={freshness.buckets}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} /><Tooltip /><Bar dataKey="quantity" name="Units" fill="#4b2460" radius={[5,5,0,0]} /></BarChart></ResponsiveContainer></> : <p className="grid h-full place-items-center text-sm text-muted-foreground">No inventory quantities are available to chart.</p>}
+              </div>
             </div>
+            <p className="mt-2 text-center text-xs text-muted-foreground">Calculated from current database inventory and expiry dates, not historical sales.</p>
           </div>
           <div className="relative overflow-hidden rounded-2xl bg-leaf-soft p-5">
             <h2 className="flex items-center gap-2 font-bold"><Bell className="h-5 w-5 text-leaf" />Expiry Alerts</h2>
@@ -188,22 +197,3 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
   );
 }
 
-function ConnectedDataPage({ page }: { page: ShelfPage }) {
-  const endpoint = page === "Inventory" ? "http://127.0.0.1:8000/api/inventory/" : page === "Expiry Risk" ? "http://127.0.0.1:8000/api/inventory/expiring" : null;
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!endpoint) return;
-    let alive = true;
-    setLoading(true); setError("");
-    fetch(endpoint).then(async r => { if (!r.ok) throw new Error(`API request failed (${r.status})`); return r.json(); })
-      .then(data => { if (!alive) return; const arr = Array.isArray(data) ? data : Object.values(data).find(v => Array.isArray(v)) as any[] | undefined; setRows(arr || []); })
-      .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Could not load API data."); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [endpoint, reload]);
-  if (!endpoint) return <div className="space-y-3"><p className="font-semibold">{page}</p><p className="text-sm text-muted-foreground">This section is navigable, but the uploaded frontend does not include a backend endpoint for this feature yet. No sample data is being shown as real database data.</p></div>;
-  return <div className="space-y-4"><div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">Source: FastAPI · {endpoint.replace("http://127.0.0.1:8000", "")}</p><button onClick={() => setReload(v => v + 1)} className="rounded-lg border border-border px-3 py-2 text-sm">Refresh</button></div>{loading && <p>Loading data from backend…</p>}{error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}. Confirm FastAPI is running at http://127.0.0.1:8000.</p>}{!loading && !error && <><p className="text-sm">{rows.length} records returned by the backend.</p>{rows.length === 0 ? <p className="text-sm text-muted-foreground">No records returned.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{Object.keys(rows[0]).map(k => <th key={k} className="border-b p-3 font-semibold">{k.replaceAll("_", " ")}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{Object.keys(rows[0]).map(k=><td key={k} className="border-b p-3">{typeof r[k] === "object" ? JSON.stringify(r[k]) : String(r[k] ?? "—")}</td>)}</tr>)}</tbody></table></div>}</>}</div>;
-}

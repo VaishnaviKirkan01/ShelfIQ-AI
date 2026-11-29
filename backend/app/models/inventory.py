@@ -20,6 +20,13 @@ class InventoryBatch(Base):
     category_batch = Column(String(50))
     received_at = Column(Date)
     snapshot_date = Column(Date)
+    inventory_source = Column(
+    String(20),
+    nullable=False,
+    default="historical",
+    server_default="historical"
+)
+
     expiry_date = Column(Date)
 
     initial_quantity = Column(Integer, nullable=False)
