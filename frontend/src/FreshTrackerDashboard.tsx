@@ -34,12 +34,11 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
   const [dashboardExpiry, setDashboardExpiry] = useState<any[]>([]);
   const [dashboardInventory, setDashboardInventory] = useState<any[]>([]);
   const [dashboardApiError, setDashboardApiError] = useState("");
-  const [freshness, setFreshness] = useState<any>(null);
   useEffect(() => {
     let live = true;
     const getArray = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const d = await r.json(); return Array.isArray(d) ? d : (Array.isArray(d.products) ? d.products : Array.isArray(d.inventory) ? d.inventory : Array.isArray(d.items) ? d.items : []); };
-    Promise.all([getArray(`${API_BASE}/api/products/`), getArray(`${API_BASE}/api/inventory/`), getArray(`${API_BASE}/api/inventory/expiring`), fetch(`${API_BASE}/api/inventory/analytics/freshness`).then(r => { if (!r.ok) throw new Error(`Freshness API ${r.status}`); return r.json(); })])
-      .then(([products, inventory, expiry, freshnessData]) => { if (live) { setDashboardProducts(products); setDashboardInventory(inventory); setDashboardExpiry(expiry); setFreshness(freshnessData); setDashboardApiError(""); } })
+    Promise.all([getArray(`${API_BASE}/api/products/`), getArray(`${API_BASE}/api/inventory/`), getArray(`${API_BASE}/api/inventory/expiring`)])
+      .then(([products, inventory, expiry]) => { if (live) { setDashboardProducts(products); setDashboardInventory(inventory); setDashboardExpiry(expiry); setDashboardApiError(""); } })
       .catch(e => { if (live) setDashboardApiError(e instanceof Error ? e.message : "API unavailable"); });
     return () => { live = false; };
   }, []);
@@ -50,6 +49,30 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
     { icon: BarChart3, label: "Product Value", value: dashboardProducts.length ? `₹${dashboardProducts.reduce((sum,p)=>sum+Number(p.selling_price||0),0).toLocaleString("en-IN")}` : "—", delta: "Sum of listed selling prices", up: true, tint: "bg-lilac text-primary" },
   ];
   const dashboardCats = Array.from(new Set(dashboardProducts.map(p => String(p.category || "Uncategorized")))).map(name => ({name, n: dashboardProducts.filter(p => String(p.category || "Uncategorized") === name).length, img: (() => { const key = name.toLowerCase(); if (key.includes("dairy") || key.includes("milk")) return dairy; if (key.includes("bakery") || key.includes("bread")) return bakery; if (key.includes("beverage") || key.includes("drink") || key.includes("juice")) return beverage; if (key.includes("veget")) return vegetables; if (key.includes("produce") || key.includes("fruit")) return fruits; return bowl; })()}));
+  const inventoryStatus = (() => {
+    const totals = { expired: 0, soon: 0, safe: 0, missing: 0 };
+    const quantityKeys = ["quantity", "stock_quantity", "quantity_on_hand", "available_quantity", "current_stock", "units", "stock", "qty"];
+    dashboardInventory.forEach((item: any) => {
+      const rawQty = quantityKeys.map((key) => item?.[key]).find((value) => value !== undefined && value !== null && value !== "");
+      const parsedQty = Number(rawQty ?? 1);
+      const units = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 0;
+      const rawDays = item?.days_to_expiry ?? item?.days_until_expiry;
+      const rawDate = item?.expiry_date ?? item?.expiryDate ?? item?.expiration_date;
+      if ((rawDate === null || rawDate === undefined || rawDate === "") && (rawDays === null || rawDays === undefined || rawDays === "")) { totals.missing += units; return; }
+      const days = rawDays !== undefined && rawDays !== null && rawDays !== ""
+        ? Number(rawDays)
+        : Math.ceil((new Date(String(rawDate)).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000);
+      if (!Number.isFinite(days)) totals.missing += units;
+      else if (days < 0) totals.expired += units;
+      else if (days <= 7) totals.soon += units;
+      else totals.safe += units;
+    });
+    const total = totals.expired + totals.soon + totals.safe + totals.missing;
+    return { totals, total, buckets: [
+      { label: "Expired", quantity: totals.expired }, { label: "1–7 days", quantity: totals.soon },
+      { label: "More than 7 days", quantity: totals.safe }, { label: "No expiry date", quantity: totals.missing },
+    ] };
+  })();
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col bg-sidebar p-4 text-sidebar-foreground md:flex">
@@ -110,29 +133,22 @@ export function Dashboard({ onLogout, page, onNavigate }: { onLogout: () => void
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className={`${card} lg:col-span-2`}>
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold">Freshness Overview</h2>
-              <div className="flex gap-4 text-xs">
-                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-leaf" />This Week</span>
-                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-chart-2" />Last Week</span>
-              </div>
+            <h2 className="font-bold">Inventory Status Overview</h2>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: "Expired", value: inventoryStatus.totals.expired, tone: "bg-red-50 text-red-700" },
+                { label: "Expiring in 1–7 days", value: inventoryStatus.totals.soon, tone: "bg-amber-50 text-amber-800" },
+                { label: "More than 7 days", value: inventoryStatus.totals.safe, tone: "bg-green-50 text-green-800" },
+                { label: "Missing expiry date", value: inventoryStatus.totals.missing, tone: "bg-slate-100 text-slate-700" },
+              ].map((item) => <div key={item.label} className={`rounded-xl p-3 ${item.tone}`}>
+                <p className="text-xs font-semibold">{item.label}</p>
+                <p className="mt-2 text-2xl font-extrabold">{item.value.toLocaleString("en-IN")}</p><p className="text-xs">units</p>
+              </div>)}
             </div>
-            <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
-              <div className="flex flex-col items-center">
-                <div className="relative h-36 w-36">
-                  <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-                    <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" className="stroke-lilac" />
-                    <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" strokeLinecap="round" className="stroke-leaf" strokeDasharray={`${(Number(freshness?.freshness_score || 0) / 100) * 264} 264`} />
-                  </svg>
-                  <span className="absolute inset-0 grid place-items-center text-xl font-extrabold">{freshness?.freshness_score == null ? "N/A" : `${freshness.freshness_score}%`}</span>
-                </div>
-                <p className="mt-2 text-sm">{freshness ? `${freshness.fresh_units} of ${freshness.total_units} units have more than 3 days to expiry` : "Freshness data unavailable"}</p>
-              </div>
-              <div className="h-56 w-full flex-1 rounded-xl bg-muted/40 p-3">
-                {freshness?.buckets?.length ? <><p className="mb-2 text-center text-xs text-muted-foreground">Current stock by time until expiry (units)</p><ResponsiveContainer width="100%" height="90%"><BarChart data={freshness.buckets}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} /><Tooltip /><Bar dataKey="quantity" name="Units" fill="#4b2460" radius={[5,5,0,0]} /></BarChart></ResponsiveContainer></> : <p className="grid h-full place-items-center text-sm text-muted-foreground">No inventory quantities are available to chart.</p>}
-              </div>
+            <div className="mt-4 h-56 w-full rounded-xl bg-muted/40 p-3">
+              {inventoryStatus.total > 0 ? <><p className="mb-2 text-center text-xs text-muted-foreground">Current inventory by expiry status (units)</p><ResponsiveContainer width="100%" height="90%"><BarChart data={inventoryStatus.buckets}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} /><Tooltip /><Bar dataKey="quantity" name="Units" fill="#4b2460" radius={[5,5,0,0]} /></BarChart></ResponsiveContainer></> : <p className="grid h-full place-items-center text-sm text-muted-foreground">No inventory records are available from the API.</p>}
             </div>
-            <p className="mt-2 text-center text-xs text-muted-foreground">Calculated from current database inventory and expiry dates, not historical sales.</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">Calculated from current inventory records and expiry dates returned by FastAPI. Total: {inventoryStatus.total.toLocaleString("en-IN")} units.</p>
           </div>
           <div className="relative overflow-hidden rounded-2xl bg-leaf-soft p-5">
             <h2 className="flex items-center gap-2 font-bold"><Bell className="h-5 w-5 text-leaf" />Expiry Alerts</h2>

@@ -198,7 +198,7 @@ function Products() {
   });
 
   return (
-    <div className="page-content">
+    <div className="page-content space-y-5">
       <div className="welcome">
         <div>
           <span className="kicker">PRODUCT MANAGEMENT</span>
@@ -208,7 +208,7 @@ function Products() {
           </p>
         </div>
 
-        <button className="button button-green" onClick={openAddForm}>
+        <button className="inline-flex items-center gap-2 rounded-xl bg-purple-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-purple-800 hover:shadow-lg" onClick={openAddForm}>
           + Add Product
         </button>
       </div>
@@ -223,7 +223,7 @@ function Products() {
         </div>
       )}
 
-      <div className="management-actions">
+      <div className="management-actions flex flex-wrap items-center gap-3">
         <label className="search-input">
           <span>⌕</span>
           <input
@@ -243,7 +243,7 @@ function Products() {
       </div>
 
       {showForm && (
-        <section className="management-card">
+        <section className="management-card overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3>
             {editingId !== null ? "Edit Product" : "Add New Product"}
           </h3>
@@ -312,8 +312,8 @@ function Products() {
               />
             </label>
 
-            <div className="management-actions">
-              <button className="button button-green" type="submit">
+            <div className="management-actions flex flex-wrap items-center gap-3">
+              <button className="inline-flex items-center gap-2 rounded-xl bg-purple-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-purple-800" type="submit">
                 {editingId !== null ? "Save Changes" : "Add Product"}
               </button>
 
@@ -333,7 +333,7 @@ function Products() {
         </section>
       )}
 
-      <section className="management-card">
+      <section className="management-card overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3>Product Catalogue</h3>
         <p>
           {products.length} products retrieved from your database.
@@ -348,49 +348,49 @@ function Products() {
           </div>
         ) : (
           <div className="table-scroll">
-            <table>
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
               <thead>
                 <tr>
-                  <th>PRODUCT</th>
-                  <th>CATEGORY</th>
-                  <th>SHELF LIFE</th>
-                  <th>SELLING PRICE</th>
-                  <th>UNIT COST</th>
-                  <th>ACTIONS</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">PRODUCT</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">CATEGORY</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">SHELF LIFE</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">SELLING PRICE</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">UNIT COST</th>
+                  <th className="bg-slate-50 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-700">ACTIONS</th>
                 </tr>
               </thead>
 
               <tbody>
                 {filteredProducts.map((product) => (
                   <tr key={product.product_id}>
-                    <td>
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">
                       <div className="product-name">
                         <span className="product-thumb">🥬</span>
                         <strong>{product.product_name}</strong>
                       </div>
                     </td>
 
-                    <td>{product.category}</td>
-                    <td>{product.shelf_life_days} days</td>
-                    <td>₹{product.selling_price}</td>
-                    <td>₹{product.unit_cost}</td>
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">{product.category}</td>
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">{product.shelf_life_days} days</td>
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">₹{product.selling_price}</td>
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">₹{product.unit_cost}</td>
 
-                    <td>
-                      <div className="management-actions">
+                    <td className="border-t border-slate-100 px-4 py-3 align-middle text-slate-700">
+                      <div className="management-actions flex flex-wrap items-center gap-3">
                         <button
                           className="button button-outline"
                           onClick={() => openEditForm(product)}
                         >
-                          Edit
+                          ✎ Edit
                         </button>
 
                         <button
-                          className="button button-outline"
+                          className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 shadow-sm transition hover:bg-red-100"
                           onClick={() =>
                             handleDelete(product.product_id)
                           }
                         >
-                          Delete
+                          ⌫ Delete
                         </button>
                       </div>
                     </td>
