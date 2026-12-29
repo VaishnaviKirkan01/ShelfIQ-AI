@@ -1,7 +1,7 @@
 # 🛒 ShelfIQ – Intelligent Food Inventory & Waste Management System 
 
 **Smarter Inventory. Less Waste. Better Decisions.**
-
+ 
 ShelfIQ is an intelligent food inventory management system that I developed to address everyday challenges faced by businesses managing perishable food products.
 
 It combines inventory tracking, expiry monitoring, sales analytics, demand forecasting, and intelligent recommendations to help businesses make better inventory decisions and minimize avoidable food waste.
