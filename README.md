@@ -1,4 +1,4 @@
-# 🛒 ShelfIQ – Intelligent Food Inventory & Waste Management System
+# 🛒 ShelfIQ – Intelligent Food Inventory & Waste Management System 
 
 **Smarter Inventory. Less Waste. Better Decisions.**
 
